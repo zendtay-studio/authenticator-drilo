@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Animated, AppState, FlatList, Image, Keyboard, Linking, Modal, NativeModules, Pressable, ScrollView, Share, StyleSheet, Text as RNText,
-  TextInput, useColorScheme, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle,
+  PixelRatio, TextInput, useColorScheme, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -62,6 +62,8 @@ import { totpCode, totpRemaining, parseOtpauth, normalizeSecret, base32Decode, t
 import { saveAccounts, loadAccounts } from './src/vault';
 import { encryptOtpPayload, decryptOtpPayload, isOtpEnvelope } from './src/otpfile';
 import { biometricState, authenticate } from './src/biometric';
+import { qrPng } from './src/qrImage';
+import { isMigrationUri, parseMigrationUri, buildMigrationUri } from './src/migration';
 
 const FONT = { regular: 'Outfit_400Regular', medium: 'Outfit_500Medium', semibold: 'Outfit_600SemiBold', bold: 'Outfit_700Bold' } as const;
 
@@ -397,6 +399,7 @@ function AppInner() {
   const [importFile, setImportFile] = useState<{ name: string; text: string } | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  const [googleExportOpen, setGoogleExportOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [qrScanOpen, setQrScanOpen] = useState(false);
   const [update, setUpdate] = useState<{ version: string; url: string; body: string } | null>(null);
@@ -456,6 +459,13 @@ function AppInner() {
     ordered_list_content: { flex: 1 },
     hardbreak: { width: '100%' as const, height: 1 },
   };
+
+  /** QR de migración para pasar las cuentas a Google Authenticator. */
+  const migrationUri = useMemo(() => (accounts.length ? buildMigrationUri(accounts) : ''), [accounts]);
+  const migrationQr = useMemo(() => {
+    if (!migrationUri) return null;
+    try { return qrPng(migrationUri, 240, Math.min(3, Math.max(1, PixelRatio.get())), 2); } catch { return null; }
+  }, [migrationUri]);
 
   /** Aviso propio estilo Pearly Cloud: píldora oscura con icono y entrada animada. */
   const flash = useCallback((m: string, tone: 'ok' | 'error' = 'ok') => {
@@ -580,6 +590,18 @@ function AppInner() {
     flash(tr('Cuenta añadida', 'Account added'));
   }, [accounts, persist, flash, lang]);
 
+  /** Añade varias cuentas de golpe (importación de Google Authenticator). */
+  const addAccounts = useCallback(async (list: OtpAccount[]) => {
+    const key = (a: OtpAccount) => `${a.issuer}|${a.account}|${a.secret}`;
+    const have = new Set(accounts.map(key));
+    const fresh = list.filter(a => { const k = key(a); if (have.has(k)) return false; have.add(k); return true; });
+    const dup = list.length - fresh.length;
+    if (!fresh.length) { flash(tr('Esas cuentas ya están añadidas', 'Those accounts are already added'), 'error'); return; }
+    await persist([...fresh, ...accounts]);
+    setAddOpen(false); setAddManual(false);
+    flash(tr(`${fresh.length} cuenta(s) importada(s)`, `${fresh.length} account(s) imported`) + (dup ? tr(`, ${dup} duplicada(s)`, `, ${dup} duplicate(s)`) : ''));
+  }, [accounts, persist, flash, lang]);
+
   /** Rellena el formulario con un enlace otpauth o una clave suelta pegada. */
   const fillFromText = useCallback((text: string): boolean => {
     const value = text.trim();
@@ -608,9 +630,13 @@ function AppInner() {
   const pasteFromClipboard = useCallback(async () => {
     const text = await Clipboard.getStringAsync().catch(() => '');
     if (!text || !text.trim()) { flash(tr('El portapapeles está vacío', 'The clipboard is empty'), 'error'); return; }
+    if (isMigrationUri(text)) {
+      const { accounts: imported } = parseMigrationUri(text);
+      if (imported.length) { await addAccounts(imported); return; }
+    }
     if (!fillFromText(text)) { flash(tr('No se reconoce lo pegado', 'Pasted content not recognized'), 'error'); return; }
     setAddManual(true);
-  }, [fillFromText, flash, lang]);
+  }, [addAccounts, fillFromText, flash, lang]);
 
   const deleteAccount = useCallback(async (i: number) => {
     const next = accounts.filter((_, j) => j !== i);
@@ -672,10 +698,17 @@ function AppInner() {
   }, [confirmDelete, biometricOn, bioState, deleteAccount, flash, lang]);
 
   const onScanned = useCallback(async (data: string) => {
+    if (isMigrationUri(data)) {
+      const { accounts: imported, skipped } = parseMigrationUri(data);
+      if (!imported.length) { flash(tr('El QR no tiene cuentas compatibles', 'The QR has no compatible accounts'), 'error'); return; }
+      await addAccounts(imported);
+      if (skipped) flash(tr(`${imported.length} importadas · ${skipped} omitidas`, `${imported.length} imported · ${skipped} skipped`));
+      return;
+    }
     const acc = parseOtpauth(data);
     if (!acc) { flash(tr('QR no reconocido', 'QR not recognized'), 'error'); return; }
     await addAccount(acc);
-  }, [addAccount, flash, lang]);
+  }, [addAccount, addAccounts, flash, lang]);
 
   /** Abre el escáner QR (expo-camera) y añade lo decodificado. */
   const startQrScan = useCallback(() => {
@@ -886,6 +919,7 @@ function AppInner() {
               <View style={[st.group, { backgroundColor: c.surface, borderColor: c.line }]}>
                 <SettingsRow icon="download-outline" title={tr('Exportar claves (.drilotp)', 'Export keys (.drilotp)')} detail={tr('Cifra el archivo y elige la carpeta', 'Encrypts the file and lets you choose the folder')} onPress={() => { setExportPw(''); setExportOpen(true); }} />
                 <SettingsRow icon="folder-open-outline" title={tr('Carpeta de exportación', 'Export folder')} detail={exportFolder?.name || tr('Sin carpeta elegida', 'No folder chosen')} onPress={() => { void chooseFolder(); }} />
+                <SettingsRow icon="logo-google" title={tr('Exportar para Google Authenticator', 'Export for Google Authenticator')} detail={tr('Muestra un QR que Google Authenticator puede escanear', 'Shows a QR Google Authenticator can scan')} onPress={() => setGoogleExportOpen(true)} />
                 <SettingsRow icon="cloud-upload-outline" title={tr('Importar claves (.drilotp)', 'Import keys (.drilotp)')} detail={tr('Requiere la contraseña del archivo', 'Requires the file password')} last onPress={() => setImportOpen(true)} />
               </View>
               <Text style={st.section}>{tr('Apariencia', 'Appearance')}</Text>
@@ -1139,6 +1173,25 @@ function AppInner() {
             </>
           )}
           <Button label={tr('Cancelar', 'Cancel')} variant="ghost" onPress={() => { setImportOpen(false); setImportFile(null); setImportPw(''); }} style={{ marginTop: 8 }} />
+        </Sheet>
+
+        {/* Exportar para Google Authenticator: QR de migración */}
+        <Sheet visible={googleExportOpen} onClose={() => setGoogleExportOpen(false)} bottomInset={kbHeight} maxHeight={win.height * 0.9}>
+          <Text style={st.sheetTitle}>{tr('Exportar para Google Authenticator', 'Export for Google Authenticator')}</Text>
+          <Text style={[st.hint, { color: c.muted, marginBottom: 12 }]}>
+            {tr('En Google Authenticator: Transferir cuentas → Importar. El QR lleva tus claves sin cifrar: no lo compartas.', 'In Google Authenticator: Transfer accounts → Import. The QR carries your keys unencrypted: do not share it.')}
+          </Text>
+          {migrationQr ? (
+            <View style={{ alignItems: 'center' }}>
+              <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 10 }}>
+                <Image source={{ uri: migrationQr.uri }} style={{ width: migrationQr.display, height: migrationQr.display }} resizeMode="contain" />
+              </View>
+            </View>
+          ) : (
+            <Text style={[st.hint, { color: c.muted, textAlign: 'center' }]}>{tr('No hay cuentas para exportar.', 'There are no accounts to export.')}</Text>
+          )}
+          <Button label={tr('Copiar enlace', 'Copy link')} icon="copy-outline" variant="secondary" disabled={!migrationUri} onPress={() => { void Clipboard.setStringAsync(migrationUri).then(() => flash(tr('Enlace copiado', 'Link copied'))); }} style={{ marginTop: 14 }} />
+          <Button label={tr('Cerrar', 'Close')} variant="ghost" onPress={() => setGoogleExportOpen(false)} style={{ marginTop: 8 }} />
         </Sheet>
 
         {/* Hoja de apariencia (tema + paleta) */}

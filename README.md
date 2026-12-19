@@ -13,6 +13,7 @@ Autenticador TOTP **100 % local** para Android: tus claves nunca salen del dispo
 
 - Códigos TOTP (SHA1/SHA256/SHA512, 6–10 dígitos, periodo configurable) con anillo de cuenta atrás y código siguiente.
 - Añadir cuentas por **QR** (cámara del dispositivo), **pegar enlace `otpauth://`** o entrada manual.
+- **Google Authenticator**: importa su QR de migración (`otpauth-migration://`) y genera el QR de exportación que su app acepta.
 - **Copiar** un toque; **mantener pulsada** una cuenta abre Editar / Copiar código / Eliminar.
 - **Respaldos `.drilotp`**: exportación e importación cifradas (PBKDF2-HMAC-SHA256 + AES), con validación de archivo y nombres únicos `backup-drilo-AAAA-MM-DD_HH-mm-ss-SSS.drilotp`.
 - **Desbloqueo biométrico** (huella/rostro) para abrir y para acciones sensibles.
@@ -132,6 +133,8 @@ native/android/          Kotlin nativo (ver arriba)
 plugins/                 Config plugins de Expo
 src/
   totp.ts                TOTP, base32, parseo otpauth
+  migration.ts           Importar/exportar el formato de Google Authenticator
+  qrImage.ts             QR como imagen PNG (para el export de Google Authenticator)
   vault.ts               Cofre cifrado en AsyncStorage (driloauth.vault)
   otpfile.ts             Cifrado/descifrado .drilotp + validación de envelope
   pbkdf2.ts              PBKDF2 nativo con fallback JS
