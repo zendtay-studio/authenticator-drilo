@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "Autenticador Drilo",
+    "slug": "autenticador-drilo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "autenticador-drilo",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "studio.zendtay.authenticator.drilo",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Autenticador Drilo usa Face ID para desbloquear tus claves.",
+        "NSCameraUsageDescription": "Autenticador Drilo usa la cámara para escanear QR de autenticación."
+      }
+    },
+    "android": {
+      "package": "studio.zendtay.authenticator.drilo",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#F1F4E9"
+      },
+      "permissions": [
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-local-authentication",
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Autenticador Drilo usa la cámara para escanear QR de autenticación.",
+          "recordAudioAndroid": false
+        }
+      ],
+      "./plugins/with-keyboard",
+      "./plugins/with-gradle-speed",
+      "./plugins/with-save-file",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "useLegacyPackaging": true,
+            "buildArchs": [
+              "arm64-v8a"
+            ]
+          }
+        }
+      ]
+    ]
+  }
+}
