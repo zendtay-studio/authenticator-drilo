@@ -124,4 +124,8 @@ export const BRAND_IS_DARK: Record<string, true> = {
   wordpress: true,
   x: true,
   youtube: true,
+  booking: true,
+  roblox: true,
+  shein: true,
+  trovo: true,
 };

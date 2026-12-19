@@ -22,7 +22,7 @@ Autenticador TOTP **100 % local** para Android: tus claves nunca salen del dispo
 - **Avisos de actualización** desde GitHub Releases, con cartel debajo del toolbar.
 - Temas: paleta **Cocodrilo** por defecto + otras seis; modo claro/oscuro/sistema.
 - **Idiomas**: español e inglés (o el del dispositivo), con toda la interfaz traducida.
-- 89 iconos de marcas empaquetados (incluido **Pearly Cloud** 🦪).
+- 156 iconos de marcas empaquetados (incluidos **Roblox**, **Kick**, **Pearly Cloud** 🦪 y más servicios con 2FA).
 
 ## Stack técnico
 
